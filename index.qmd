@@ -1,0 +1,392 @@
+---
+title: "Is Ithaca Losing its Winters?"
+subtitle: "130 years of snowfall data from Cornell's weather station"
+author: "Will Biloski"
+date: today
+format:
+  closeread-html:
+    embed-resources: true
+    title-block-banner: "aliceblue"
+    title-block-banner-color: "black"
+    fig-width: 9
+    fig-height: 6
+    fig-dpi: 150
+    cr-style:
+      section-background-color: "white"
+      narrative-background-color-sidebar: "aliceblue"
+      narrative-background-color-overlay: "aliceblue"
+      narrative-text-color-overlay: "black"
+    include-in-header:
+      text: |
+        <style>
+          .narrative p + p { margin-top: 1em; }
+        </style>
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+
+```{r}
+library(tidyverse)
+
+data <- read_csv("data/data.csv", skip = 1)
+
+
+snow_cols <- c(
+  "1895-1950" = "#8C8C8C",
+  "1951-2000" = "#6FA8DC",
+  "2001-2026" = "#0B3C78"
+)
+
+cleaned <- data %>%
+  select(Date, `TMAX (Degrees Fahrenheit)`, `TMIN (Degrees Fahrenheit)`, `SNOW (Inches)`, `SNWD (Inches)`) %>% 
+  rename(
+    date = Date, 
+    temp_max = `TMAX (Degrees Fahrenheit)`,
+    temp_min = `TMIN (Degrees Fahrenheit)`,
+    new_snow = `SNOW (Inches)`,
+    depth = `SNWD (Inches)`
+  ) %>%
+  mutate(
+    month = month(date),
+    winter = if_else(month >= 7, year(date) + 1, year(date)),
+    temp_date = make_date(if_else(month >= 7, 2000, 2001), month, day(date))
+  ) %>% 
+    filter (winter > 1893, winter <= 2026)
+
+winters <- cleaned %>%
+  mutate(temp_avg = (temp_max + temp_min) / 2) %>%
+  group_by(winter) %>%
+  summarise(
+    perc_missing = mean(is.na(new_snow[month %in% c(10:12, 1:5)])),
+    tot_snowfall = sum(new_snow, na.rm = TRUE),
+    first_snow = min(temp_date[new_snow >= 0.1], na.rm = TRUE),
+    last_snow = max(temp_date[new_snow >= 0.1], na.rm = TRUE),
+    cover_days = sum(depth[month %in% c(11:12, 1:3)] >= 1, na.rm = TRUE),
+    depth_missing = mean(is.na(depth[month %in% c(11:12, 1:3)])),
+    temp = mean(temp_avg[month %in% c(12, 1, 2)], na.rm = TRUE)
+  ) %>%
+  filter(perc_missing <= 0.1) %>%
+  mutate(
+    cover_days = if_else(depth_missing <= 0.1, cover_days, NA),
+    period = case_when(
+      winter <= 1950 ~ "1895-1950",
+      winter <= 2000 ~ "1951-2000",
+      TRUE ~ "2001-2026"
+    ),
+    avg_10 = as.numeric(stats::filter(tot_snowfall, rep(1 / 10, 10), sides = 1))
+  )
+
+
+
+theme_snow <- function() {
+  theme_minimal(base_size = 15) +
+    theme(
+      plot.title = element_text(face = "bold"), 
+      plot.subtitle = element_text(color = "grey40"),
+      plot.caption = element_text(color = "gray30", size = 8, hjust= 1),
+      legend.position = "top",
+      legend.justification = "left",
+      plot.title.position = "plot",
+      plot.caption.position = "plot",
+      panel.grid.minor = element_blank()
+
+    )
+}
+
+
+
+cap <- "Data is from the NOAA Cornell University Ithaca weather station "
+
+
+
+```
+
+::: prose 
+Everyone who has attended Cornell has had the same experience, trudging through snow and slush on the way to an early class or an exam. In recent years this has become less and less common, or so it seems to students, staff and locals. 
+
+But is the statement, "It doesn't snow like it used to", actually true? 
+
+With the help of the Cornell weather station, which has snow measurements since the late 1800s, we are able to look into this question. With over a hundred winters to look at and compare, we are able to paint a clear picture of what is happening, or not happening, to Ithaca winters.
+:::
+
+
+::: {.cr-section}
+::: {#cr-graph1}
+```{r}
+#| fig-alt: "bar chart depicting the total snowfall of each winter, with winters missing more than 10% of data being removed. The graph starts in 1895 and the total snowfall grows over time peaking in 1994 before it gradually starts to decline in the 2000s. The average snowfall across the time period is 62 inches which is demonstrated on the graph and the values range from 24 inches all the way to 117."
+
+ggplot(winters, aes(winter, tot_snowfall)) +
+  geom_col(fill = "steelblue") + 
+  geom_hline(yintercept = mean(winters$tot_snowfall), linetype = "dashed", color = "gray40") + 
+  annotate("label", x = 1900, y = mean(winters$tot_snowfall), size = 5, hjust = 0,
+            label = paste0("Avg: ", 
+            round(mean(winters$tot_snowfall)), " inches"),
+            fill = "white", linewidth = 0) + 
+  labs(
+    title = "Total winter snowfall in Ithaca, New York",
+    subtitle = "Gaps represent years with too much missing information",
+    caption = cap,
+    y = "",
+    x = ""
+  ) + 
+    scale_x_continuous(breaks = seq(1900, 2020, 20)) + 
+    scale_y_continuous(labels = scales::label_number(suffix = " in")) +
+  theme_snow()
+
+```
+:::
+
+:::{#cr-graph2}
+```{r}
+#| fig-alt: "The same bar chart with the bars grayed out, the new version depicts a dark line highlighting the ten year average across the dates. It has its peak highlighted at 79 inches and the last ten year average highlighted as well at 52 inches "
+
+ggplot(winters, aes(winter, tot_snowfall)) +
+  geom_col(fill = "steelblue", alpha = .2) + 
+  geom_line(aes(y = avg_10), color = "navy", size = 1) +
+  geom_point(data = bind_rows(
+    slice_max(winters, avg_10), 
+    slice_max(winters, winter)),
+    aes(y = avg_10), color = "navy", size = 2.2) +
+  annotate("text", 
+  x = slice_max(winters, avg_10)$winter, 
+  y = slice_max(winters, avg_10)$avg_10 + 6, color = "navy",
+  label = paste0(
+    "Highest: ", 
+    round(slice_max(winters, avg_10)$avg_10), " in"),
+    size = 5,
+    fontface = "bold") +
+  annotate(
+    "text",
+    x = slice_max(winters, winter)$winter,
+    y = slice_max(winters, winter)$avg_10 - 7, color = "navy",
+    label = paste0("Latest: ", round(slice_max(winters, winter)$avg_10), " in"),
+    size = 5, fontface = "bold", hjust = 1) +
+  labs(
+    title = "Total winter snowfall in Ithaca, New York",
+    subtitle = "The line represents the average of that year and 9 prior",
+    caption = cap,
+    y = "",
+    x = ""
+  ) + 
+    scale_x_continuous(breaks = seq(1900, 2020, 20)) + 
+    scale_y_continuous(labels = scales::label_number(suffix = " in")) +
+  theme_snow()
+
+
+```
+:::
+
+:::{focus-on="cr-graph1"}
+To start, how much snow does Ithaca actually get? With `r nrow(winters)` winters to look at, we are able to see. 
+
+The average is **62 inches**, but that misrepresents the story. Many of these winters are far above or below average, with the snowiest winter hitting **117 inches** in a year while the least snowy was only **24 inches**.
+:::
+
+To get a better look at the story over time, it helps to remove some of the variance by averaging the last 10 winters. Doing so reveals that snowfall gradually increased, peaking in the 60s at a ten year average of **79 inches**, only for it to slowly begin to decline especially in the 2000s. In just the last ten years, Ithaca received an average of only **52 inches** of snow, which is the lowest since 1938. @cr-graph2
+:::
+
+:::{.cr-section}
+:::{#cr-graph3}
+
+```{r}
+#| fig-alt: "This shows a heat map of average snowfall each month per decade. Snowfall is consistently the greatest in January and February with January peaking in the 90s with 22 inches of snow. The trend over time highlights recent decades receiving less snow. The y axis is decades in reverse order and the x axis is months October - April"
+monthly <- cleaned %>%
+  filter(winter %in% winters$winter, month %in% c(10:12, 1:4)) %>%
+  group_by(winter, month) %>%
+  summarise(snow = sum(new_snow, na.rm = TRUE), .groups = "drop") %>%
+  mutate(
+    decade = paste0(floor((winter - 1) / 10) * 10, "s"),
+    month = factor(month.abb[month], levels = month.abb[c(10:12, 1:4)]),
+    period = case_when(
+      winter <= 2000 & winter > 1950 ~ "1951-2000",
+      winter > 2000 ~ "2001-2026"
+
+    )
+  )
+
+decade_avgs <- monthly %>%
+  group_by(decade, month) %>%
+  summarise(snow = mean(snow), .groups = "drop")
+
+ggplot(decade_avgs, aes(month, fct_rev(decade), fill = snow)) +
+  geom_tile(color = "white", linewidth = 0.8) +
+  geom_text(aes(label = round(snow), color = snow > 10), size = 3.5, fontface = "bold") +
+  scale_fill_distiller(palette = "Blues", direction = 1) +
+  scale_color_manual(values = c("gray20", "white")) +
+  labs(
+    title = "Average snowfall per month & decade",
+    subtitle = "Inches of snow that month",
+    caption = cap,
+    y = "",
+    x = ""
+  ) +
+  theme_snow() +
+  theme(
+    legend.position = "none"
+  )
+``` 
+
+:::
+:::{focus-on="cr-graph3"}
+This raises the question: 
+
+**is every month losing snow or just specific ones?** 
+
+Here the darker colors indicate a higher average monthly snow. 
+:::
+:::{focus-on="cr-graph3"}
+When comparing the past 20 years with previous years' averages (1950-2010) we get a more clear picture. In the last twenty years, January and December lost the most snow, with all other months losing snow as well with the exception of February which gained. 
+
+January lost an average of **5.2 inches** while December lost an average of **4.8 inches**. This could indicate that winters are getting shorter and more mild, when compared with the more extreme weather that Cornell alumni talk about. 
+:::
+:::
+
+:::{.cr-section}
+:::{#cr-graph4}
+
+```{r}
+#| fig-alt: "This chart is a range chart showing the average date of the first and last snow per decade connected by a line. The Y axis is decades in reverse order and the X axis is months. The decades are grouped into 3 groups: 1895-1950, 1951-2000, 2001-2026. This chart shows a lot of fluctuation between decades with no clear trend."
+
+snow_seasons <- winters %>%
+  mutate(decade = paste0(floor((winter - 1) / 10) * 10, "s")) %>%
+  group_by(decade, period) %>%
+  summarise(first = mean(first_snow), last = mean(last_snow), .groups = "drop")
+
+ggplot(snow_seasons, aes(y = fct_rev(decade), color = period)) +
+  geom_linerange(aes(xmin = first, xmax = last), linewidth = 3) +
+  geom_point(aes(x = first), size = 2) +
+  geom_point(aes(x = last), size = 2) +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b 1") +
+  scale_color_manual(values = snow_cols) +
+  scale_fill_manual(values = snow_cols) +
+  labs(
+    title = "The snow season each decade",
+    subtitle = "Average date of the first and last snowfall (at least 0.1 inches)",
+    caption = cap,
+    color = "",
+    y = "",
+    x = ""
+  ) +
+  theme_snow() +
+  theme(panel.grid.major.y = element_blank())
+
+```
+:::
+:::{#cr-graph5}
+```{r}
+#| fig-alt: "This is a range chart highlighting the average length of the snow season (first snow to last snow). It is grouped into 3 bars: 1895-1950, 1951-2000, 2001-2026. The Y axis is each year grouping and the X axis is the months. Each bar shows the average length of the snow season during that time, with the average value shown in the middle. 1895-1950 had an average season length of 160 days, which dropped down to 146 days in the 2001-2026 group."
+
+period_seasons <- winters %>%
+  group_by(period) %>%
+  summarise(first = mean(first_snow), last = mean(last_snow), .groups = "drop") %>%
+  mutate(
+    days = round(as.numeric(last - first)),
+    first_label = paste(month(first, label = TRUE), day(first)),
+    last_label = paste(month(last, label = TRUE), day(last))
+  )
+
+ggplot(period_seasons, aes(y = fct_rev(period), color = period)) +
+  geom_linerange(aes(xmin = first, xmax = last), linewidth = 7) +
+  geom_text(aes(x = first, label = first_label), hjust = 1.25, fontface = "bold", size = 5) +
+  geom_text(aes(x = last, label = last_label), hjust = -0.25, fontface = "bold", size = 5) +
+  geom_label(aes(x = first + days / 2, label = paste(days, "days")),
+             color = "black", fill = "white", linewidth = 0, size = 5) +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b 1", expand = expansion(mult = 0.15)) +
+  scale_color_manual(values = snow_cols) +
+  scale_fill_manual(values = snow_cols) +
+  labs(
+    title = "The snow season, then and now",
+    subtitle = "Average first and last snowfall (at least 0.1 inch) in each period",
+    caption = cap,
+    y = "",
+    x = ""
+  ) +
+  theme_snow() +
+  theme(
+    panel.grid.major.y = element_blank(),
+    legend.position = "none",
+    axis.text.y = element_text(face = "bold", size = 14)
+  )
+```
+:::
+Are the seasons actually getting shorter? Each line on this graph spans the average first day of snow until the average last day of snow for each decade. @cr-graph4
+
+:::{focus-on="cr-graph5"}
+Since 2001, the first snow has on average come on **November 15th**, which is **8 days later** than the previous November 7th average from both 1895-1950 and 1951-2000.
+
+In addition, winters are ending earlier, with an average last snow of **April 9th**, bringing the snow season down to only **146 days** which is shorter than historic past periods. 
+:::
+:::
+
+:::{.cr-section}
+:::{#cr-graph6}
+```{r}
+#| fig-alt: "This chart is a dot plot of days with snow on the ground each winter. The Y axis is days, ranging from about 20 to 120, while the X axis is years starting at 1920 increasing by 20 until 2020. The plot has a smoothing line to highlight the trend over time, showing that days with snow increased and peaked between 1951-2000 and then began to slowly decrease after 2001. "
+
+
+snow_cover <- winters %>%
+  filter(!is.na(cover_days))
+
+ggplot(snow_cover, aes(winter, cover_days)) +
+  geom_point(aes(color = period), size = 1.5) +
+  geom_smooth(se = FALSE, color = "black", linewidth = 1.5) +
+  scale_x_continuous(breaks = seq(1900, 2020, 20)) +
+  scale_y_continuous(labels = scales::label_number(suffix = " days")) +
+  scale_color_manual(values = snow_cols) +
+  scale_fill_manual(values = snow_cols) +
+  labs(
+    title = "Number of days with snow on ground",
+    subtitle = "Days from November through March with at least 1 inch of snow cover\nLine: trend over time",
+    caption = cap,
+    color = "",
+    y = "",
+    x = ""
+  ) +
+  theme_snow()
+```
+:::
+
+There's a huge difference between getting a huge snow storm and it melting compared to living in consistent snow. This plot demonstrates the count of days with at least 1 inch of snow on the ground per year. @cr-graph6
+
+Between 1951 and 2000, Ithaca was averaging almost **80 days** with snow on the ground. Since 2001 that number has dropped by almost **10 days**. @cr-graph6
+:::
+
+:::{.cr-section}
+:::{#cr-graph7}
+```{r}
+#| fig-alt: "This chart shows a dot plot comparing yearly snowfall with temperature. The graph has temperature on the X axis ranging from 20 F to 35 F, while the Y axis is snowfall from 25in to 100in. The regression line shows a strong correlation between temperature and snowfall, with snowfall decreasing greatly as temperature increases."
+
+ggplot(winters, aes(temp, tot_snowfall)) +
+  geom_smooth(method = "lm", color = "black") +
+  geom_point(aes(color = period), size = 1.5) +
+  scale_x_continuous(labels = scales::label_number(suffix = "°F")) +
+  scale_y_continuous(labels = scales::label_number(suffix = " in")) +
+  scale_color_manual(values = snow_cols) +
+  scale_fill_manual(values = snow_cols) +
+  labs(
+    title = "Warmer winters mean less snow",
+    subtitle = "Each dot is one winter colored by recency\nLine: linear fit with 95% confidence band.",
+    caption = cap,
+    color = "",
+    y = "",
+    x = "Average temperature (Dec - Feb)"
+  ) +
+  theme_snow()
+```
+:::
+Is global warming and rising temperatures a potential explanation? On average winters receive **3 inches** less of snow for every **1°F warmer**. @cr-graph7
+
+The 1951 - 2000 span was the coldest period on record, while also averaging the most snow. Since 2001, the temperature has been warmer with less snow. This indicates a correlation between the two, but it can't be decisively proven if rising temperatures are the cause. @cr-graph7
+:::
+
+:::prose
+
+## Is Ithaca actually losing its winters? 
+
+**It depends where you look**. If you look at data from over 100 years ago, these past twenty years have been roughly consistent in terms of temperature and snowfall. Despite similar snow and temperatures, Ithaca's present snow season is still **14 days** shorter than the 1895-1950 period.
+
+**Compared with the end of the 20th century, yes**. Since 2001, Ithaca has been averaging far less snow, shorter winters and warmer temperatures. January and December have lost a lot of snow when compared with before the 21st century and the last ten years specifically were the historic low in terms of snow since the 30s.
+:::
