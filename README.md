@@ -2,7 +2,7 @@
 
 A scrollytelling data story that uses 130 years of daily records from Cornell's weather station to test a claim every Cornellian has heard: *"It doesn't snow like it used to."*
 
-**[View the live story](https://01a26cee-1a9d-47e3-7da5-463503ed20d6.share.connect.posit.cloud)**, or open `index.html` in a browser.
+**[View the live story](https://williambiloski-ithacawinters.share.connect.posit.cloud)**, or open `index.html` in a browser.
 
 ![The data story loaded in a browser tab](images/screenshot.png)
 
