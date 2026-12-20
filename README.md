@@ -4,7 +4,7 @@ A scrollytelling data story that uses 130 years of daily records from Cornell's 
 
 **[View the live story](https://williambiloski-ithacawinters.share.connect.posit.cloud)**, or open `index.html` in a browser.
 
-![The data story loaded in a browser tab](images/screenshot.png)
+![The live story showing the total winter snowfall chart, with narrative text in the left sidebar](images/screenshot.png)
 
 ## Overview
 
